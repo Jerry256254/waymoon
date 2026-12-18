@@ -72,7 +72,7 @@ case "${1:-}" in
     GUI_PY=${WAYMOON_PYTHON:-/usr/bin/python3}
     if [ ! -x "$GUI_PY" ]; then GUI_PY=$(command -v python3 || true); fi
     if [ -z "$GUI_PY" ] || [ ! -f "$HERE/usr/share/waymoon/bubble.py" ]; then
-      echo "error: Waymoon bubble files are missing from this AppImage; rebuild with --waymoon." >&2
+      echo "error: Waymoon dock files are missing from this AppImage; rebuild with --waymoon." >&2
       exit 1
     fi
     exec "$GUI_PY" "$HERE/usr/share/waymoon/bubble.py" --app-run "$HERE/AppRun" "$@"

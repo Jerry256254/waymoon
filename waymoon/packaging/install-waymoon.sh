@@ -54,7 +54,7 @@ cat >"$DESKTOP" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Waymoon
-Comment=Speak or type a command into the Waymoon bubble
+Comment=Speak or type a command into the Waymoon dock
 Exec=$TARGET bubble
 Icon=waymoon
 Terminal=false
@@ -85,7 +85,8 @@ base = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/"
 
 
 def get(key):
-    return subprocess.check_output(["gsettings", "get", schema, key], text=True).strip()
+    raw = subprocess.check_output(["gsettings", "get", schema, key], text=True).strip()
+    return raw[4:] if raw.startswith("@as ") else raw
 
 
 def set_value(key, value):

@@ -11,7 +11,9 @@ or type a command.
 
 ## Features
 
-- A compact bottom bar with input, Speak, mode, Send/Stop, and Settings.
+- A compact bottom dock with a drag handle, input, Speak, Send/Stop,
+  background minimization, and Settings; the default mode and all advanced
+  controls stay in Settings.
 - Translucent GTK4/libadwaita styling with optional compositor blur.
 - Mistral, OpenAI, Anthropic, Gemini, OpenRouter, DeepSeek, Vercel AI Gateway,
   Ollama, LM Studio, vLLM, custom OpenAI-compatible URLs, and offline demo.
@@ -27,21 +29,26 @@ or type a command.
 
 ## Desktop integration
 
-The bar itself contains no permanent output panel. Backend output and all
-advanced settings are in **Settings → Activity** and the other Settings pages.
+The dock has no mode selector or permanent output panel. Backend output and
+all advanced settings are in **Settings → Activity** and the other Settings
+pages. Transient status messages are left-aligned and disappear automatically.
 
 GNOME/Mutter does not provide the wlr-layer-shell protocol used by many other
 Wayland desktops. Waymoon therefore includes a small user-level GNOME Shell
 extension that positions only the window titled exactly `Waymoon` at the
-bottom, sizes it, and keeps it above other windows. Install it explicitly:
+bottom, sizes it, and keeps it above other windows. The drag handle allows
+manual movement without the extension fighting the drag; showing the window
+again or changing monitors restores the bottom dock position. Install it
+explicitly:
 
 ```bash
 .scratch/appimage/Waymoon-x86_64.AppImage extension
 ```
 
-GNOME Shell 50 may require one sign-out/sign-in to register a newly installed
-extension. The extension can be removed with GNOME Extensions; disabling it
-restores the window's original geometry.
+GNOME Shell 50 cannot load a newly installed extension into an already running
+session. **Sign out and back in once after installation or an extension
+update**; this is required on Wayland. The extension can be removed with GNOME
+Extensions; disabling it restores the window's original geometry.
 
 GTK CSS does not provide compositor blur. For real blur, install and enable
 [Blur My Shell](https://github.com/aunetx/blur-my-shell), then either use

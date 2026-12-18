@@ -31,23 +31,26 @@ fi
 mkdir -p "$DEST"
 install -m 0644 "$SOURCE/extension.js" "$SOURCE/metadata.json" "$DEST/"
 if command -v gnome-extensions >/dev/null 2>&1; then
-  if gnome-extensions list | grep -Fxq "$UUID"; then
-    gnome-extensions enable "$UUID"
-    echo "Enabled $UUID"
-  else
-    python3 - "$UUID" <<'PY'
+  python3 - "$UUID" <<'PY'
 import ast
 import subprocess
 import sys
 
 uuid = sys.argv[1]
 schema = "org.gnome.shell"
-current = ast.literal_eval(subprocess.check_output(["gsettings", "get", schema, "enabled-extensions"], text=True))
+raw = subprocess.check_output(["gsettings", "get", schema, "enabled-extensions"], text=True).strip()
+if raw.startswith("@as "):
+    raw = raw[4:]
+current = ast.literal_eval(raw)
 if uuid not in current:
     current.append(uuid)
     subprocess.run(["gsettings", "set", schema, "enabled-extensions", repr(current)], check=True)
 PY
-    echo "Registered $UUID. GNOME Shell 50 may require one sign-out/sign-in to load a new extension."
+  if gnome-extensions info "$UUID" >/dev/null 2>&1; then
+    gnome-extensions enable "$UUID"
+    echo "Enabled $UUID. Sign out and back in once to apply these extension files."
+  else
+    echo "Registered $UUID. Sign out and back in to load the bottom dock; GNOME 50 cannot add it to this running Shell."
   fi
 else
   echo "Installed $DEST; enable it with GNOME Extensions after restarting GNOME Shell."

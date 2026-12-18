@@ -31,5 +31,5 @@ def extension_status() -> str:
     if enabled:
         return "Waymoon GNOME extension: enabled"
     if installed:
-        return "Waymoon GNOME extension: installed; GNOME Shell 50 may need one sign-out/sign-in"
+        return "Waymoon GNOME extension: installed but not loaded; sign out and back in to activate the bottom dock"
     return "Waymoon GNOME extension: not installed (required for bottom placement on GNOME)"

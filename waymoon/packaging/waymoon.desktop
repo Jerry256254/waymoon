@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Waymoon
-Comment=Speak or type a command into the Waymoon bubble
+Comment=Speak or type a command into the Waymoon dock
 Exec=waymoon bubble
 Icon=waymoon
 Terminal=false

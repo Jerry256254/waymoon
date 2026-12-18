@@ -1,8 +1,8 @@
 {
   "uuid": "waymoon@jerry256254.github.io",
   "name": "Waymoon Bar",
-  "description": "Positions the Waymoon command bar at the bottom of the monitor.",
+  "description": "Docks the Waymoon command bar at the bottom, keeps it above other windows and allows manual dragging.",
   "shell-version": ["48", "49", "50"],
-  "version": 1,
+  "version": 2,
   "url": "https://github.com/Jerry256254/waymoon"
 }

@@ -30,9 +30,6 @@ from settings import SettingsStore, stt_state, voice_privacy_allowed, voice_priv
 from settings_window import SettingsWindow  # noqa: E402
 
 
-MODES = ("dry-run", "background", "guide")
-
-
 def _layer_shell_supported() -> bool:
     if Gtk4LayerShell is None or "gnome" in os.environ.get("XDG_CURRENT_DESKTOP", "").lower():
         return False
@@ -40,6 +37,11 @@ def _layer_shell_supported() -> bool:
         return bool(Gtk4LayerShell.is_supported())
     except (TypeError, ValueError):
         return False
+
+
+def _is_minimized(window: Gtk.Window) -> bool:
+    surface = window.get_surface()
+    return surface is not None and bool(surface.get_state() & Gdk.ToplevelState.MINIMIZED)
 
 
 def _icon_label_button(icon: str, label: str) -> tuple[Gtk.Button, Gtk.Label]:
@@ -63,14 +65,15 @@ class BubbleWindow(Adw.ApplicationWindow):
         self._recorder: Recorder | None = None
         self._recording = False
         self._recording_timer: int | None = None
+        self._status_timer: int | None = None
         self._voice_settings: dict | None = None
         self._settings: SettingsWindow | None = None
         self.output_buffer = Gtk.TextBuffer()
 
         self.set_title("Waymoon")
         self.set_default_size(980, 76)
-        self.set_size_request(980, 76)
-        self.set_resizable(False)
+        self.set_size_request(320, 76)
+        self.set_resizable(True)
         self.set_decorated(False)
         self.set_hide_on_close(True)
         self.add_css_class("waymoon-window")
@@ -78,10 +81,14 @@ class BubbleWindow(Adw.ApplicationWindow):
         self._install_bubble_style()
 
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        content.add_css_class("waymoon-content")
+        content.set_halign(Gtk.Align.FILL)
         self.set_content(content)
         self.status = Gtk.Label()
         self.status.set_visible(False)
-        self.status.set_halign(Gtk.Align.CENTER)
+        self.status.set_halign(Gtk.Align.START)
+        self.status.set_hexpand(True)
+        self.status.set_xalign(0.0)
         self.status.set_ellipsize(Pango.EllipsizeMode.END)
         self.status.set_max_width_chars(110)
         self.status.add_css_class("waymoon-status")
@@ -94,7 +101,19 @@ class BubbleWindow(Adw.ApplicationWindow):
         for margin in ("start", "end"):
             getattr(bar, f"set_margin_{margin}")(12)
         bar.add_css_class("waymoon-bar")
+        bar.set_halign(Gtk.Align.FILL)
+        bar.set_hexpand(True)
         content.append(bar)
+
+        self.drag_handle = Gtk.Button.new_from_icon_name("list-drag-handle-symbolic")
+        self.drag_handle.set_has_frame(False)
+        self.drag_handle.set_tooltip_text("Drag to move Waymoon")
+        self.drag_handle.add_css_class("waymoon-icon-button")
+        self._move_gesture = Gtk.GestureClick.new()
+        self._move_gesture.set_button(Gdk.BUTTON_PRIMARY)
+        self._move_gesture.connect("pressed", self._start_window_move)
+        self.drag_handle.add_controller(self._move_gesture)
+        bar.append(self.drag_handle)
 
         self.entry = Gtk.Entry()
         self.entry.set_hexpand(True)
@@ -109,11 +128,6 @@ class BubbleWindow(Adw.ApplicationWindow):
         self.mic_button.connect("clicked", self.on_mic)
         bar.append(self.mic_button)
 
-        self.mode = Gtk.DropDown.new_from_strings(["Dry run", "Background", "Guide"])
-        self.mode.set_tooltip_text("Computer-use mode")
-        self.mode.set_selected(MODES.index(store.data.get("mode", "dry-run")))
-        bar.append(self.mode)
-
         self.send_button, self.send_label = _icon_label_button("go-jump-symbolic", "Send")
         self.send_button.add_css_class("suggested-action")
         self.send_button.set_tooltip_text("Send command")
@@ -121,12 +135,38 @@ class BubbleWindow(Adw.ApplicationWindow):
         bar.append(self.send_button)
         self.set_default_widget(self.send_button)
 
+        self.minimize_button = Gtk.Button.new_from_icon_name("window-minimize-symbolic")
+        self.minimize_button.set_has_frame(False)
+        self.minimize_button.set_tooltip_text("Minimize Waymoon to the background")
+        self.minimize_button.add_css_class("waymoon-icon-button")
+        self.minimize_button.connect("clicked", self.on_minimize)
+        bar.append(self.minimize_button)
+
         self.settings_button, _ = _icon_label_button("emblem-system-symbolic", "Settings")
         self.settings_button.set_tooltip_text("Open Waymoon settings")
         self.settings_button.connect("clicked", self.open_settings)
         bar.append(self.settings_button)
 
         self.connect("close-request", self.on_close)
+
+    def _start_window_move(self, gesture: Gtk.GestureClick, _n_press: int, x: float, y: float) -> None:
+        surface = self.get_surface()
+        device = gesture.get_current_event_device()
+        if surface is None or device is None:
+            return
+        gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+        Gdk.Toplevel.begin_move(
+            surface,
+            device,
+            gesture.get_current_button(),
+            x,
+            y,
+            gesture.get_current_event_time(),
+        )
+
+    def on_minimize(self, *_args: object) -> None:
+        self.set_status("")
+        self.hide()
 
     def _setup_layer_shell(self) -> None:
         if not _layer_shell_supported():
@@ -149,27 +189,62 @@ class BubbleWindow(Adw.ApplicationWindow):
         provider = Gtk.CssProvider()
         provider.load_from_data(
             b"""
-            window.waymoon-window { background: transparent; }
+            window.waymoon-window,
+            window.waymoon-window > *,
+            .waymoon-content {
+              background-color: transparent;
+              background-image: none;
+              border: none;
+              box-shadow: none;
+            }
             .waymoon-bar {
-              background: alpha(@theme_bg_color, 0.76);
-              border: 1px solid alpha(@theme_fg_color, 0.16);
-              border-radius: 22px;
-              box-shadow: 0 6px 24px rgba(0, 0, 0, 0.28);
+              background: alpha(@theme_bg_color, 0.84);
+              background-image: none;
+              border: none;
+              border-radius: 18px;
+              box-shadow: none;
+            }
+            .waymoon-bar button {
+              border-radius: 12px;
+              box-shadow: none;
+            }
+            .waymoon-icon-button {
+              min-width: 32px;
+              min-height: 32px;
+              padding: 6px;
+              border: none;
             }
             .waymoon-status {
-              background: alpha(@theme_bg_color, 0.88);
+              background: alpha(@theme_bg_color, 0.92);
+              border: none;
               border-radius: 12px;
-              padding: 6px 12px;
+              box-shadow: none;
+              margin: 0 10px;
+              padding: 6px 10px;
             }
-            .waymoon-input { min-height: 38px; }
+            .waymoon-input {
+              min-height: 38px;
+              border-radius: 12px;
+              box-shadow: none;
+            }
             """
         )
         Gtk.StyleContext.add_provider_for_display(display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
     def set_status(self, text: str) -> None:
+        if self._status_timer is not None:
+            GLib.source_remove(self._status_timer)
+            self._status_timer = None
         self.status.set_text(text)
         self.status.set_tooltip_text(text)
         self.status.set_visible(bool(text))
+        if text:
+            self._status_timer = GLib.timeout_add_seconds(6, self._expire_status)
+
+    def _expire_status(self) -> bool:
+        self._status_timer = None
+        self.status.set_visible(False)
+        return False
 
     def append_output(self, text: str) -> None:
         self.output_buffer.insert(self.output_buffer.get_end_iter(), text)
@@ -187,8 +262,7 @@ class BubbleWindow(Adw.ApplicationWindow):
         if voice_settings is not None and not voice_privacy_allowed(self.store.data, voice_settings, fake=self.fake):
             self.set_status("Privacy settings changed during recording; the command was not sent.")
             return
-        selected = self.mode.get_selected()
-        mode = MODES[selected] if selected < len(MODES) else "dry-run"
+        mode = self.store.data["mode"]
         capture = self.store.data["capture"]
         port = self.store.data["brain_port"]
         request = BubbleRequest(
@@ -210,9 +284,9 @@ class BubbleWindow(Adw.ApplicationWindow):
         except (RequestError, ValueError, OSError, keyring.KeyringError) as exc:
             self.set_status(str(exc))
             return
-        self.start_backend(command, text, env)
+        self.start_backend(command, text, env, mode=mode)
 
-    def start_backend(self, command: list[str], text: str, env: dict[str, str]) -> None:
+    def start_backend(self, command: list[str], text: str, env: dict[str, str], *, mode: str = "dry-run") -> None:
         try:
             process = subprocess.Popen(
                 command,
@@ -228,7 +302,8 @@ class BubbleWindow(Adw.ApplicationWindow):
             return
         self._process = process
         self.append_output(f"> {text}\n")
-        self.set_status("Waymoon is working…")
+        mode_label = {"background": "Background", "guide": "Guide"}.get(mode)
+        self.set_status(f"{mode_label} mode · Waymoon is working…" if mode_label else "Waymoon is working…")
         self.send_label.set_text("Stop")
         self.send_button.set_tooltip_text("Stop the current command")
         self.mic_button.set_sensitive(False)
@@ -259,7 +334,7 @@ class BubbleWindow(Adw.ApplicationWindow):
             self._process.terminate()
 
     def _set_voice_locked(self, locked: bool) -> None:
-        for widget in (self.entry, self.mode, self.send_button, self.settings_button):
+        for widget in (self.entry, self.send_button, self.settings_button):
             widget.set_sensitive(not locked)
         if self._settings is not None:
             self._settings.set_locked(locked)
@@ -377,10 +452,12 @@ class BubbleWindow(Adw.ApplicationWindow):
         self._settings.open_page(page)
 
     def _settings_saved(self) -> None:
-        self.mode.set_selected(MODES.index(self.store.data["mode"]))
         self.set_status("Settings saved.")
 
     def cleanup(self) -> None:
+        if self._status_timer is not None:
+            GLib.source_remove(self._status_timer)
+            self._status_timer = None
         if self._recorder is not None:
             self._recorder.cancel()
             self._recorder = None
@@ -404,9 +481,12 @@ class BubbleApplication(Adw.Application):
     def do_activate(self) -> None:
         if self.bubble is None:
             self.bubble = BubbleWindow(self, self.app_run, self.fake, self.store)
-        if self.bubble.get_visible():
+        if self.bubble.get_visible() and self.bubble.get_mapped() and not _is_minimized(self.bubble):
             self.bubble.hide()
         else:
+            unminimize = getattr(self.bubble, "unminimize", None)
+            if unminimize is not None:
+                unminimize()
             self.bubble.present()
             self.bubble.entry.grab_focus()
 
@@ -417,7 +497,7 @@ class BubbleApplication(Adw.Application):
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Waymoon compact GNOME bar")
+    parser = argparse.ArgumentParser(description="Waymoon compact GNOME dock")
     parser.add_argument(
         "--app-run",
         default=os.environ.get("WAYMOON_APP_RUN")

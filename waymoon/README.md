@@ -11,15 +11,18 @@ The main window is a rounded, translucent bar positioned at the bottom of a
 GNOME monitor by the included Waymoon GNOME Shell extension. On desktops that
 support wlr-layer-shell, `gtk4-layer-shell` is used as a fallback. It contains only:
 
+- a drag handle;
 - the command input;
 - Speak / Stop recording;
-- Dry run, Background, or Guide mode;
-- Send / Stop; and
+- Send / Stop;
+- Minimize to the background; and
 - Settings.
 
+The default mode is **Settings → Capture → Default mode**, not a bar control.
 Backend output is in **Settings → Activity**. Provider, model, privacy,
 speech, capture, and multimedia settings are in the separate Settings window.
-The shortcut toggles the bar without starting a second copy.
+The shortcut toggles the bar, restores a minimized window, and does not start a
+second copy. Status messages are left-aligned and transient.
 
 GTK CSS does not implement compositor blur. For a real blur behind the bar,
 install and enable [Blur My Shell](https://github.com/aunetx/blur-my-shell),
@@ -34,10 +37,15 @@ Install the GNOME bottom-bar integration explicitly:
 .scratch/appimage/Waymoon-x86_64.AppImage extension
 ```
 
-GNOME Shell 50 may require one sign-out/sign-in to register a new extension.
-Without the extension (or layer shell on a supporting desktop), the bar still
-works, but the compositor may not place it at the bottom. Without Blur My
-Shell it is translucent but not blurred.
+The extension keeps the dock above other windows. Dragging with the handle
+switches that window to manual positioning so the extension does not fight the
+move; mapping it again or entering another monitor restores the bottom dock.
+
+**GNOME Shell 50 requires one sign-out/sign-in after installing or updating
+the extension.** It cannot load new extension files into an already running
+Wayland session. Without the extension (or layer shell on a supporting
+desktop), the bar still works, but the compositor may not place it at the
+bottom. Without Blur My Shell it is translucent but not blurred.
 
 ## Run from a checkout
 
