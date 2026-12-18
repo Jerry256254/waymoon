@@ -1,33 +1,34 @@
 #!/usr/bin/env bash
-# Build Freefall-x86_64.AppImage: the Linux client plus the brain on a
-# standalone CPython, in one file. Builds only; never uploads or publishes.
+# Build a Freefall or Waymoon x86_64 AppImage with the Linux client and
+# brain on standalone CPython. Builds only; never uploads or publishes.
 #
-#   clients/linux/packaging/build-appimage.sh [--no-pipewire] [--gnome]
+#   clients/linux/packaging/build-appimage.sh [--no-pipewire] [--waymoon]
 #
 # Linux x86_64 only. Needs: cargo (pinned toolchain), libpipewire-0.3-dev and
 # clang (unless --no-pipewire), curl, sha256sum, tar, file. Every download is
 # pinned and checked against its SHA-256 before use; the brain's Python
 # dependencies are the exact pins in pyproject.toml, wheels only.
 #
-# Output: .scratch/appimage/Freefall-x86_64.AppImage
+# Outputs: .scratch/appimage/Freefall-x86_64.AppImage (default) or
+#          .scratch/appimage/Waymoon-x86_64.AppImage (--waymoon)
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 OUT="$ROOT/.scratch/appimage"
 CACHE="$OUT/cache"
 mkdir -p "$OUT"
-APPDIR=$(mktemp -d "$OUT/Freefall.AppDir.XXXXXX")
+APPDIR=$(mktemp -d "$OUT/AppDir.XXXXXX")
 FEATURES="--features pipewire"
-GNOME=0
+WAYMOON=0
 for arg in "$@"; do
   case "$arg" in
     --no-pipewire) FEATURES="" ;;
-    --gnome) GNOME=1 ;;
+    --waymoon|--gnome) WAYMOON=1 ;;
     *) echo "unknown option: $arg" >&2; exit 2 ;;
   esac
 done
 IMAGE_NAME="Freefall-x86_64.AppImage"
-[ "$GNOME" = 1 ] && IMAGE_NAME="Freefall-GNOME-x86_64.AppImage"
+[ "$WAYMOON" = 1 ] && IMAGE_NAME="Waymoon-x86_64.AppImage"
 
 if [ "$(uname -s)-$(uname -m)" != "Linux-x86_64" ]; then
   echo "build-appimage.sh runs on Linux x86_64 only" >&2
@@ -70,14 +71,19 @@ echo "2/6 AppDir"
 mkdir -p "$APPDIR/usr/bin"
 install -m 0755 "$CARGO_TARGET_DIR/release/freefall-linux" "$APPDIR/usr/bin/freefall-linux"
 install -m 0755 "$ROOT/clients/linux/packaging/AppRun" "$APPDIR/AppRun"
-install -m 0644 "$ROOT/clients/linux/packaging/freefall.desktop" "$APPDIR/freefall.desktop"
-install -m 0644 "$ROOT/clients/linux/packaging/freefall.svg" "$APPDIR/freefall.svg"
-if [ "$GNOME" = 1 ]; then
-  GNOME_DIR="$APPDIR/usr/share/freefall-gnome"
-  mkdir -p "$GNOME_DIR"
-  install -m 0644 "$ROOT/gnome/bubble.py" "$ROOT/gnome/backend.py" \
-    "$ROOT/gnome/audio.py" "$ROOT/gnome/mistral_stt.py" "$GNOME_DIR/"
-  install -m 0644 "$ROOT/gnome/packaging/freefall-gnome.desktop" "$APPDIR/freefall.desktop"
+if [ "$WAYMOON" = 1 ]; then
+  WAYMOON_DIR="$APPDIR/usr/share/waymoon"
+  DOC_DIR="$APPDIR/usr/share/doc/waymoon"
+  mkdir -p "$WAYMOON_DIR" "$DOC_DIR"
+  install -m 0644 "$ROOT/waymoon/bubble.py" "$ROOT/waymoon/backend.py" \
+    "$ROOT/waymoon/audio.py" "$ROOT/waymoon/mistral_stt.py" "$WAYMOON_DIR/"
+  install -m 0644 "$ROOT/waymoon/packaging/waymoon.desktop" "$APPDIR/waymoon.desktop"
+  install -m 0644 "$ROOT/waymoon/packaging/waymoon.svg" "$APPDIR/waymoon.svg"
+  install -m 0644 "$ROOT/LICENSE" "$ROOT/NOTICE.md" "$DOC_DIR/"
+  install -m 0644 "$ROOT/docs/upstream-freefall.md" "$DOC_DIR/UPSTREAM.md"
+else
+  install -m 0644 "$ROOT/clients/linux/packaging/freefall.desktop" "$APPDIR/freefall.desktop"
+  install -m 0644 "$ROOT/clients/linux/packaging/freefall.svg" "$APPDIR/freefall.svg"
 fi
 if [ -n "$FEATURES" ]; then
   # AppRun checks for the host's libpipewire before it starts the client
@@ -107,8 +113,12 @@ done
 
 echo "5/6 no build machine paths in what we ship"
 SITE=$(echo "$APPDIR"/python/lib/python3*/site-packages)
-OURS=("$APPDIR/usr" "$APPDIR/AppRun" "$APPDIR/freefall.desktop" "$SITE/freefall" "$SITE"/freefall-*.dist-info)
-if [ "$GNOME" = 1 ]; then OURS+=("$APPDIR/usr/share/freefall-gnome"); fi
+OURS=("$APPDIR/usr" "$APPDIR/AppRun" "$SITE/freefall" "$SITE"/freefall-*.dist-info)
+if [ "$WAYMOON" = 1 ]; then
+  OURS+=("$APPDIR/waymoon.desktop" "$APPDIR/waymoon.svg" "$APPDIR/usr/share/waymoon")
+else
+  OURS+=("$APPDIR/freefall.desktop" "$APPDIR/freefall.svg")
+fi
 LEAKS=$(grep -rlF --binary-files=text -e "$HOME" -e "$ROOT" "${OURS[@]}" || true)
 if [ -n "$LEAKS" ]; then
   echo "build machine paths found in:" >&2

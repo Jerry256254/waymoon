@@ -14,7 +14,7 @@ class FakeResponse:
         return False
 
     def read(self) -> bytes:
-        return b'{"text":"  ahoj  "}'
+        return b'{"text":"  hello  "}'
 
 
 class MistralSTTTests(unittest.TestCase):
@@ -33,8 +33,8 @@ class MistralSTTTests(unittest.TestCase):
 
     def test_mistral_request_and_response(self) -> None:
         with patch("urllib.request.urlopen", return_value=FakeResponse()) as urlopen:
-            result = MistralSTT(api_key="test-key", language="cs").transcribe_pcm(b"\x00\x00")
-        self.assertEqual(result, "ahoj")
+            result = MistralSTT(api_key="test-key", language="en").transcribe_pcm(b"\x00\x00")
+        self.assertEqual(result, "hello")
         request = urlopen.call_args.args[0]
         self.assertEqual(request.full_url, "https://api.mistral.ai/v1/audio/transcriptions")
         headers = {name.lower(): value for name, value in request.header_items()}
@@ -43,7 +43,7 @@ class MistralSTTTests(unittest.TestCase):
         self.assertIn('name="model"', body)
         self.assertIn("voxtral-mini-latest", body)
         self.assertIn('name="language"', body)
-        self.assertIn("freefall.wav", body)
+        self.assertIn("waymoon.wav", body)
 
 
 if __name__ == "__main__":

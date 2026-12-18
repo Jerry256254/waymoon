@@ -1,4 +1,4 @@
-"""Microphone capture for the GNOME bubble.
+"""Microphone capture for the Waymoon bubble.
 
 GNOME/PipeWire systems normally provide PulseAudio's `parec` compatibility
 command. It records mono PCM16 directly, so no Python audio package is needed
@@ -26,7 +26,7 @@ class AudioError(RuntimeError):
 
 class Recorder:
     def __init__(self) -> None:
-        self.source = os.environ.get("FREEFALL_AUDIO_SOURCE", "").strip()
+        self.source = (os.environ.get("WAYMOON_AUDIO_SOURCE") or os.environ.get("FREEFALL_AUDIO_SOURCE", "")).strip()
         self._process: subprocess.Popen[bytes] | None = None
         self._chunks: list[bytes] = []
         self._stop = threading.Event()
@@ -37,12 +37,12 @@ class Recorder:
     def recording(self) -> bool:
         return self._process is not None and self._process.poll() is None
 
-    def _input_source(self) -> str | None:
+    def _input_source(self) -> str:
         if self.source:
             return self.source
         pactl = shutil.which("pactl")
         if not pactl:
-            raise AudioError("Chybí pactl pro výběr mikrofonu; nastav FREEFALL_AUDIO_SOURCE.")
+            raise AudioError("pactl is required to select a microphone; set WAYMOON_AUDIO_SOURCE.")
         try:
             result = subprocess.run(
                 [pactl, "list", "short", "sources"],
@@ -52,7 +52,7 @@ class Recorder:
                 timeout=5,
             )
         except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
-            raise AudioError("Nelze zjistit vstupní zdroj mikrofonu.") from exc
+            raise AudioError("Could not determine the microphone input source.") from exc
         sources = []
         for line in result.stdout.splitlines():
             fields = line.split("\t")
@@ -62,8 +62,8 @@ class Recorder:
             if not source.endswith(".monitor"):
                 return source
         raise AudioError(
-            "Nebyl nalezen vstupní mikrofon (dostupný je jen monitor). "
-            "Připoj mikrofon nebo nastav FREEFALL_AUDIO_SOURCE."
+            "No microphone input was found (only a monitor is available). "
+            "Connect a microphone or set WAYMOON_AUDIO_SOURCE."
         )
 
     def start(self) -> None:
@@ -71,7 +71,7 @@ class Recorder:
             self.cancel()
         executable = shutil.which("parec")
         if not executable:
-            raise AudioError("Chybí parec (PulseAudio/PipeWire). Nainstaluj PulseAudio compatibilitu.")
+            raise AudioError("parec is missing (PulseAudio/PipeWire). Install PulseAudio compatibility.")
         self._chunks = []
         self._error = None
         self._stop.clear()
@@ -88,8 +88,8 @@ class Recorder:
                 start_new_session=True,
             )
         except OSError as exc:
-            raise AudioError(f"Mikrofon se nepodařilo otevřít: {exc}") from exc
-        self._thread = threading.Thread(target=self._read, name="freefall-mic", daemon=True)
+            raise AudioError(f"Could not open the microphone: {exc}") from exc
+        self._thread = threading.Thread(target=self._read, name="waymoon-mic", daemon=True)
         self._thread.start()
 
     def _read(self) -> None:
@@ -150,11 +150,11 @@ class Recorder:
 
     def stop(self) -> bytes:
         if self._process is None:
-            raise AudioError("Nahrávání nebylo spuštěno.")
+            raise AudioError("Recording was not started.")
         self._finish()
         pcm = b"".join(self._chunks)
         if not pcm:
-            raise AudioError(self._error or "Mikrofon neposlal žádná data.")
+            raise AudioError(self._error or "The microphone did not send any data.")
         return pcm
 
     def cancel(self) -> None:

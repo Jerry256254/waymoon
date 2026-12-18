@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Waymoon
+Comment=Speak or type a command into the Waymoon bubble
+Exec=waymoon bubble
+Icon=waymoon
+Terminal=false
+Categories=Utility;
+Keywords=assistant;voice;screen;GNOME;Waymoon;

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Freefall GNOME bubble: speak or type into the existing Freefall client."""
+"""Waymoon bubble: speak or type into the existing Freefall client."""
 
 from __future__ import annotations
 
@@ -35,11 +35,11 @@ class BubbleWindow(Adw.ApplicationWindow):
         self._recording_timer: int | None = None
         self._closing = False
 
-        self.set_title("Freefall GNOME")
+        self.set_title("Waymoon")
         self.set_default_size(440, 430)
         self.set_resizable(False)
         self.set_decorated(False)
-        self.add_css_class("freefall-bubble")
+        self.add_css_class("waymoon-bubble")
         self._install_bubble_style()
 
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
@@ -47,19 +47,19 @@ class BubbleWindow(Adw.ApplicationWindow):
             getattr(content, f"set_margin_{margin}")(18)
         self.set_content(content)
 
-        title = Gtk.Label(label="Freefall")
+        title = Gtk.Label(label="Waymoon")
         title.set_xalign(0)
         title.add_css_class("title-2")
         content.append(title)
 
-        self.status = Gtk.Label(label="Napiš příkaz nebo použij mikrofon.")
+        self.status = Gtk.Label(label="Type a command or use the microphone.")
         self.status.set_xalign(0)
         self.status.set_wrap(True)
         self.status.set_max_width_chars(48)
         content.append(self.status)
 
         self.entry = Gtk.Entry()
-        self.entry.set_placeholder_text("Napiš příkaz…")
+        self.entry.set_placeholder_text("Type a command…")
         self.entry.set_activates_default(True)
         self.entry.connect("activate", self.on_send)
         content.append(self.entry)
@@ -70,20 +70,22 @@ class BubbleWindow(Adw.ApplicationWindow):
         content.append(self.mode)
 
         self.target = Gtk.Entry()
-        self.target.set_placeholder_text("Název aplikace pro Background")
+        self.target.set_placeholder_text("App name for Background")
         self.target.set_visible(False)
         content.append(self.target)
 
-        self.screen_consent = Gtk.CheckButton.new_with_label("Povoluji sdílení obrazovky a textu s Mistral API")
+        self.screen_consent = Gtk.CheckButton.new_with_label("I allow screen and text sharing with the Mistral API")
         content.append(self.screen_consent)
-        self.audio_consent = Gtk.CheckButton.new_with_label("Povoluji odeslání zvuku k přepisu do Mistral API")
+        self.audio_consent = Gtk.CheckButton.new_with_label(
+            "I allow audio to be sent to the Mistral API for transcription"
+        )
         content.append(self.audio_consent)
 
         buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        self.mic_button = Gtk.Button.new_with_label("● Mluvit")
+        self.mic_button = Gtk.Button.new_with_label("● Speak")
         self.mic_button.connect("clicked", self.on_mic)
         buttons.append(self.mic_button)
-        self.send_button = Gtk.Button.new_with_label("Odeslat")
+        self.send_button = Gtk.Button.new_with_label("Send")
         self.send_button.add_css_class("suggested-action")
         self.send_button.connect("clicked", self.on_send)
         buttons.append(self.send_button)
@@ -112,7 +114,7 @@ class BubbleWindow(Adw.ApplicationWindow):
         if display is None:
             return
         provider = Gtk.CssProvider()
-        provider.load_from_data(b".freefall-bubble { background: alpha(@theme_bg_color, 0.97); border-radius: 24px; }")
+        provider.load_from_data(b".waymoon-bubble { background: alpha(@theme_bg_color, 0.97); border-radius: 24px; }")
         Gtk.StyleContext.add_provider_for_display(display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
     def set_status(self, text: str) -> None:
@@ -131,7 +133,7 @@ class BubbleWindow(Adw.ApplicationWindow):
 
     def submit(self, text: str) -> None:
         if self._process is not None:
-            self.set_status("Počkej na dokončení předchozího příkazu nebo klikni Stop.")
+            self.set_status("Wait for the previous command to finish or click Stop.")
             return
         selected = self.mode.get_selected()
         mode = MODES[selected] if selected < len(MODES) else "dry-run"
@@ -161,15 +163,15 @@ class BubbleWindow(Adw.ApplicationWindow):
                 env=os.environ.copy(),
             )
         except OSError as exc:
-            self.set_status(f"Freefall klient se nepodařilo spustit: {exc}")
+            self.set_status(f"Waymoon could not start the backend: {exc}")
             return
         self._process = process
         self.append_output(f"> {text}\n")
-        self.set_status("Freefall pracuje…")
+        self.set_status("Waymoon is working…")
         self.send_button.set_sensitive(False)
         self.mic_button.set_sensitive(False)
         self.stop_button.set_sensitive(True)
-        self._reader = threading.Thread(target=self.read_backend, args=(process,), name="freefall-backend", daemon=True)
+        self._reader = threading.Thread(target=self.read_backend, args=(process,), name="waymoon-backend", daemon=True)
         self._reader.start()
 
     def read_backend(self, process: subprocess.Popen[str]) -> None:
@@ -186,11 +188,11 @@ class BubbleWindow(Adw.ApplicationWindow):
         self.send_button.set_sensitive(True)
         self.mic_button.set_sensitive(True)
         self.stop_button.set_sensitive(False)
-        self.set_status("Hotovo." if returncode == 0 else f"Freefall skončil s chybou ({returncode}).")
+        self.set_status("Done." if returncode == 0 else f"Waymoon exited with an error ({returncode}).")
 
     def on_stop(self, *_args: object) -> None:
         if self._process is not None:
-            self.set_status("Zastavuji Freefall…")
+            self.set_status("Stopping Waymoon…")
             self._process.terminate()
 
     def on_mic(self, *_args: object) -> None:
@@ -198,7 +200,7 @@ class BubbleWindow(Adw.ApplicationWindow):
             self.stop_recording()
             return
         if not self.screen_consent.get_active() or not self.audio_consent.get_active():
-            self.set_status("Pro hlas potvrď oba souhlasy nahoře.")
+            self.set_status("Grant both consents above to use voice input.")
             return
         recorder = Recorder()
         try:
@@ -208,8 +210,8 @@ class BubbleWindow(Adw.ApplicationWindow):
             return
         self._recorder = recorder
         self._recording = True
-        self.mic_button.set_label("■ Ukončit nahrávání")
-        self.set_status("Nahrávám… Klikni pro ukončení a přepis.")
+        self.mic_button.set_label("■ Stop recording")
+        self.set_status("Recording… Click to stop and transcribe.")
         self._recording_timer = GLib.timeout_add_seconds(60, self.recording_timeout)
 
     def recording_timeout(self) -> bool:
@@ -226,9 +228,9 @@ class BubbleWindow(Adw.ApplicationWindow):
         if self._recording_timer is not None:
             GLib.source_remove(self._recording_timer)
             self._recording_timer = None
-        self.mic_button.set_label("● Mluvit")
+        self.mic_button.set_label("● Speak")
         self.mic_button.set_sensitive(False)
-        self.set_status("Přepisuji řeč…")
+        self.set_status("Transcribing speech…")
         threading.Thread(target=self.voice_worker, args=(recorder,), daemon=True).start()
 
     def voice_worker(self, recorder: Recorder) -> None:
@@ -239,7 +241,7 @@ class BubbleWindow(Adw.ApplicationWindow):
             GLib.idle_add(self.voice_finished, "", str(exc))
             return
         except Exception:
-            GLib.idle_add(self.voice_finished, "", "Přepis řeči selhal. Zkus to znovu.")
+            GLib.idle_add(self.voice_finished, "", "Speech transcription failed. Please try again.")
             return
         GLib.idle_add(self.voice_finished, text, "")
 
@@ -249,7 +251,7 @@ class BubbleWindow(Adw.ApplicationWindow):
             self.set_status(error)
             return
         self.entry.set_text(text)
-        self.set_status(f"Přepis: {text}")
+        self.set_status(f"Transcript: {text}")
         # The user explicitly stopped the recording and granted audio consent;
         # send the transcript through the same backend as typed text.
         self.submit(text)
@@ -267,7 +269,7 @@ class BubbleWindow(Adw.ApplicationWindow):
 class BubbleApplication(Adw.Application):
     def __init__(self, app_run: str, fake: bool) -> None:
         super().__init__(
-            application_id="io.github.freefall.gnome.Bubble",
+            application_id="io.github.jerry256254.Waymoon",
             flags=0,
         )
         self.app_run = app_run
@@ -281,9 +283,14 @@ class BubbleApplication(Adw.Application):
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Freefall GNOME bubble")
+    parser = argparse.ArgumentParser(description="Waymoon bubble")
     parser.add_argument(
-        "--app-run", default=os.environ.get("FREEFALL_APP_RUN") or shutil.which("freefall") or "freefall"
+        "--app-run",
+        default=os.environ.get("WAYMOON_APP_RUN")
+        or os.environ.get("FREEFALL_APP_RUN")
+        or shutil.which("waymoon")
+        or shutil.which("freefall")
+        or "waymoon",
     )
     parser.add_argument("--fake", action="store_true", help="use the fake screen/input backend")
     args = parser.parse_args()

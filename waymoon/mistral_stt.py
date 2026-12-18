@@ -1,4 +1,4 @@
-"""Small Mistral Voxtral speech-to-text client used by the GNOME bubble.
+"""Small Mistral Voxtral speech-to-text client used by Waymoon.
 
 Only the Python standard library is needed here.  The API key is read at call
 time and is never written to a config file or included in logs.
@@ -39,7 +39,7 @@ def pcm_to_wav(pcm: bytes, rate: int) -> bytes:
 
 
 def _multipart(fields: dict[str, str], filename: str, content: bytes) -> tuple[bytes, str]:
-    boundary = "----FreefallGNOME" + uuid.uuid4().hex
+    boundary = "----Waymoon" + uuid.uuid4().hex
     chunks: list[bytes] = []
     for name, value in fields.items():
         chunks.extend(
@@ -88,14 +88,14 @@ class MistralSTT:
 
     def transcribe_wav(self, wav: bytes | Path) -> str:
         if self.key_missing:
-            raise MistralSTTError("Chybí MISTRAL_API_KEY pro přepis řeči.")
+            raise MistralSTTError("MISTRAL_API_KEY is required for speech transcription.")
         content = wav.read_bytes() if isinstance(wav, Path) else wav
         if not content:
-            raise MistralSTTError("Nahrávka je prázdná.")
+            raise MistralSTTError("The recording is empty.")
         fields = {"model": self.model}
         if self.language:
             fields["language"] = self.language
-        body, boundary = _multipart(fields, "freefall.wav", content)
+        body, boundary = _multipart(fields, "waymoon.wav", content)
         request = urllib.request.Request(
             f"{self.base_url}/audio/transcriptions",
             data=body,
@@ -111,12 +111,12 @@ class MistralSTT:
                 payload = json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             # Do not echo the response body: it can contain request data.
-            raise MistralSTTError(f"Mistral transkripce selhala (HTTP {exc.code}).") from None
+            raise MistralSTTError(f"Mistral transcription failed (HTTP {exc.code}).") from None
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-            raise MistralSTTError("Mistral transkripci se nepodařilo dokončit.") from exc
+            raise MistralSTTError("Mistral transcription could not be completed.") from exc
         if not isinstance(payload, dict):
-            raise MistralSTTError("Mistral vrátil nečitelnou odpověď.")
+            raise MistralSTTError("Mistral returned an unreadable response.")
         text = payload.get("text") or payload.get("transcription") or ""
         if not isinstance(text, str) or not text.strip():
-            raise MistralSTTError("Mistral vrátil prázdný přepis.")
+            raise MistralSTTError("Mistral returned an empty transcript.")
         return text.strip()

@@ -21,7 +21,7 @@ class AudioSourceTests(unittest.TestCase):
         self.assertEqual(Recorder()._input_source(), "alsa_input.example")
 
     def test_explicit_source_wins(self) -> None:
-        with patch.dict("os.environ", {"FREEFALL_AUDIO_SOURCE": "test-mic"}):
+        with patch.dict("os.environ", {"WAYMOON_AUDIO_SOURCE": "test-mic"}):
             self.assertEqual(Recorder()._input_source(), "test-mic")
 
 

@@ -86,7 +86,7 @@ clean:
 # .venv for tests only.
 CLIENTS := clients/Cargo.toml
 
-.PHONY: venv test-all test-brain test-protocol test-gate-parity test-lines-parity test-clients test-windows check-windows test-linux test-macos build-clients check-linux e2e-linux appimage-linux
+.PHONY: venv test-all test-brain test-protocol test-gate-parity test-lines-parity test-clients test-windows check-windows test-linux test-waymoon test-macos build-clients check-linux e2e-linux appimage-linux appimage-waymoon appimage-freefall
 
 # The Windows backends type-check from any OS: `rustup target add
 # x86_64-pc-windows-msvc` for the pinned toolchain first (no linker needed).
@@ -147,6 +147,9 @@ check-windows:
 test-linux:
 	cargo test --locked --manifest-path $(CLIENTS) -p freefall-linux
 
+test-waymoon:
+	PYTHONPATH=waymoon python3 -m unittest discover -s waymoon/tests -v
+
 check-linux:
 	$(RUSTUP) toolchain install $(RUST_TOOLCHAIN) --profile minimal --target $(LINUX_TARGET) --no-self-update
 	RUSTC="$$($(RUSTUP) which rustc --toolchain $(RUST_TOOLCHAIN))" CARGO_TARGET_DIR=clients/target/linux-check \
@@ -157,8 +160,12 @@ check-linux:
 e2e-linux: venv
 	FREEFALL_PYTHON=$(abspath $(PY)) clients/linux/scripts/e2e.sh
 
-# Linux x86_64 only: builds .scratch/appimage/Freefall-x86_64.AppImage. Never publishes.
-appimage-linux:
+# Linux x86_64 only: builds .scratch/appimage/Waymoon-x86_64.AppImage. Never publishes.
+appimage-linux appimage-waymoon:
+	clients/linux/packaging/build-appimage.sh --waymoon
+
+# Optional upstream-compatible backend image.
+appimage-freefall:
 	clients/linux/packaging/build-appimage.sh
 
 test-macos:

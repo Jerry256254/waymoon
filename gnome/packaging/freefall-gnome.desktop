@@ -1,9 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Freefall GNOME Bubble
-Comment=Mluv nebo napiš příkaz do Freefall bubliny
-Exec=freefall-gnome bubble
-Icon=freefall
-Terminal=false
-Categories=Utility;
-Keywords=assistant;voice;screen;GNOME;

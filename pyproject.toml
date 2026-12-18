@@ -5,17 +5,19 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "freefall"
 version = "0.3.0"
-description = "Open-source, model-agnostic voice-and-screen computer-use agent for macOS, with an experimental Windows CLI"
+description = "Waymoon GNOME voice-and-text bubble with a Freefall-compatible computer-use backend"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.11"
-authors = [{ name = "Freefall contributors" }]
+authors = [{ name = "Waymoon contributors" }, { name = "Freefall contributors" }]
 classifiers = [
   "Operating System :: MacOS :: MacOS X",
   "Operating System :: Microsoft :: Windows",
+  "Operating System :: POSIX :: Linux",
   "Programming Language :: Python :: 3",
   "License :: OSI Approved :: MIT License",
 ]
+
 # Exact pins on purpose: this tool injects input into your computer, so the
 # dependency set is fixed and reviewed. Bump deliberately.
 dependencies = [
@@ -73,6 +75,10 @@ dependencies = [
   "pyobjc-framework-CoreAudio==13.1; sys_platform == 'darwin'",
   "pyobjc-framework-CoreText==13.1; sys_platform == 'darwin'",
 ]
+
+[project.urls]
+Homepage = "https://github.com/Jerry256254/waymoon"
+Repository = "https://github.com/Jerry256254/waymoon"
 
 [project.optional-dependencies]
 # Live microphone input. Not needed for --voice-file.
