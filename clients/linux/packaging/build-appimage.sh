@@ -76,7 +76,15 @@ if [ "$WAYMOON" = 1 ]; then
   DOC_DIR="$APPDIR/usr/share/doc/waymoon"
   mkdir -p "$WAYMOON_DIR" "$DOC_DIR"
   install -m 0644 "$ROOT/waymoon/bubble.py" "$ROOT/waymoon/backend.py" \
-    "$ROOT/waymoon/audio.py" "$ROOT/waymoon/mistral_stt.py" "$WAYMOON_DIR/"
+    "$ROOT/waymoon/audio.py" "$ROOT/waymoon/mistral_stt.py" \
+    "$ROOT/waymoon/providers.py" "$ROOT/waymoon/settings.py" \
+    "$ROOT/waymoon/settings_window.py" "$ROOT/waymoon/keyring.py" \
+    "$ROOT/waymoon/blur.py" "$ROOT/waymoon/desktop.py" "$ROOT/waymoon/urls.py" "$WAYMOON_DIR/"
+  EXTENSION_DIR="$WAYMOON_DIR/gnome-shell/waymoon@jerry256254.github.io"
+  mkdir -p "$EXTENSION_DIR"
+  install -m 0644 "$ROOT/waymoon/gnome-shell/waymoon@jerry256254.github.io/extension.js" \
+    "$ROOT/waymoon/gnome-shell/waymoon@jerry256254.github.io/metadata.json" "$EXTENSION_DIR/"
+  install -m 0755 "$ROOT/waymoon/packaging/install-extension.sh" "$WAYMOON_DIR/install-extension.sh"
   install -m 0644 "$ROOT/waymoon/packaging/waymoon.desktop" "$APPDIR/waymoon.desktop"
   install -m 0644 "$ROOT/waymoon/packaging/waymoon.svg" "$APPDIR/waymoon.svg"
   install -m 0644 "$ROOT/LICENSE" "$ROOT/NOTICE.md" "$DOC_DIR/"

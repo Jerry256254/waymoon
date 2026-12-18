@@ -37,6 +37,33 @@ class BubbleRequestTests(unittest.TestCase):
         request = BubbleRequest("hello", screen_consent=True, fake=True)
         self.assertIn("--fake", request.command("freefall"))
 
+    def test_dedicated_brain_and_screenshot_width(self) -> None:
+        request = BubbleRequest(
+            "hello",
+            screen_consent=True,
+            brain_url="ws://127.0.0.1:8766/v1/session",
+            max_width=1280,
+        )
+        self.assertEqual(
+            request.command("waymoon"),
+            [
+                "waymoon",
+                "--brain",
+                "ws://127.0.0.1:8766/v1/session",
+                "--text",
+                "hello",
+                "--mode",
+                "dry-run",
+                "--max-width",
+                "1280",
+                "--yes",
+            ],
+        )
+
+    def test_consent_error_is_provider_neutral(self) -> None:
+        with self.assertRaisesRegex(RequestError, "Settings"):
+            BubbleRequest("hello").command("waymoon")
+
 
 if __name__ == "__main__":
     unittest.main()

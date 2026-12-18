@@ -1,51 +1,86 @@
 # Waymoon
 
-**A GNOME voice-and-text bubble for computer-use agents.**
+**A compact GNOME voice-and-text bar for computer-use agents.**
 
 Waymoon is an experimental, independently branded GNOME frontend built as a
 rebranded fork of Freefall v0.3.0. It is not an official Freefall project.
-Press **Ctrl+Alt+Space** to open a small bubble where you can speak or type a
-command.
+Press **Ctrl+Alt+Space** to toggle a rounded command bar where you can speak
+or type a command.
 
 ![Waymoon icon](waymoon/packaging/waymoon.svg)
 
 ## Features
 
-- GTK4/libadwaita bubble with a GNOME-style interface.
-- Text commands and microphone input through the same backend.
-- Mistral 5 Nano planner support through Mistral's OpenAI-compatible API.
-- Mistral Voxtral speech-to-text support.
-- Explicit consent before screen, text, or audio is shared.
+- A compact bottom bar with input, Speak, mode, Send/Stop, and Settings.
+- Translucent GTK4/libadwaita styling with optional compositor blur.
+- Mistral, OpenAI, Anthropic, Gemini, OpenRouter, DeepSeek, Vercel AI Gateway,
+  Ollama, LM Studio, vLLM, custom OpenAI-compatible URLs, and offline demo.
+- Live model catalogs with capability badges, editable model IDs, a 24-hour
+  cache, and stale-cache fallback.
+- Provider-appropriate reasoning controls; automatic settings are labeled
+  instead of exposing switches the backend would ignore.
+- Mistral Voxtral, OpenAI, Deepgram, or custom speech transcription.
+- GNOME Keyring for API keys, scoped to the selected base URL.
+- Separate screen/text and audio consent, reset when the recipient changes.
 - Dry-run by default; the existing Freefall safety gate remains in place.
 - AppImage packaging and a GNOME custom keyboard shortcut.
 
-## Architecture
+## Desktop integration
 
-Waymoon's bubble is a frontend, not a second automation engine. Text and
-transcribed speech are passed to the existing Freefall brain and native Linux
-client. Screen capture, accessibility, input injection, consent, and safety
-checks therefore remain in the original backend.
+The bar itself contains no permanent output panel. Backend output and all
+advanced settings are in **Settings → Activity** and the other Settings pages.
 
-```text
-GTK bubble ── text ───────────────┐
-                                  ├──> Freefall brain / Linux client
-Microphone ── Mistral Voxtral ────┘
+GNOME/Mutter does not provide the wlr-layer-shell protocol used by many other
+Wayland desktops. Waymoon therefore includes a small user-level GNOME Shell
+extension that positions only the window titled exactly `Waymoon` at the
+bottom, sizes it, and keeps it above other windows. Install it explicitly:
+
+```bash
+.scratch/appimage/Waymoon-x86_64.AppImage extension
 ```
 
-The current Linux backend supports dry-run, background, and guide modes.
-Background mode requires a target application. The shared headless client
-refuses Drive mode.
+GNOME Shell 50 may require one sign-out/sign-in to register a newly installed
+extension. The extension can be removed with GNOME Extensions; disabling it
+restores the window's original geometry.
+
+GTK CSS does not provide compositor blur. For real blur, install and enable
+[Blur My Shell](https://github.com/aunetx/blur-my-shell), then either use
+**Settings → About → Set up blur for Waymoon** or install with `--blur`.
+Waymoon preserves unrelated rules, backs up the previous settings, adds only
+`title:Waymoon`, and disables dynamic opacity so blur remains visible while
+the bar has focus. It refuses changes that would affect every application.
+
+## Architecture
+
+Waymoon's bar is a frontend, not a second automation engine. Text and
+transcribed speech are passed to the existing Freefall brain and native Linux
+client. Screen capture, accessibility, input injection, consent, and safety
+checks remain in the original backend.
+
+```text
+GTK bar ───── text ──────────────┐
+                                 ├──> Waymoon config ──> Freefall brain / Linux client
+Microphone ── speech provider ───┘
+```
+
+Waymoon writes its own trusted backend config and uses dedicated loopback
+port `8766` by default, so an existing Freefall brain on `8765` cannot silently
+override the selected provider. The Linux backend supports dry-run,
+background, and guide modes. Background mode requires a target application;
+the shared headless client refuses Drive mode.
 
 ## Requirements
 
-- Linux x86_64 with GNOME on X11 or Wayland.
+- Linux x86_64 with GNOME on Wayland (X11 is a limited fallback).
 - System Python with PyGObject, GTK4, and libadwaita.
+- The Waymoon GNOME Shell extension for bottom placement on GNOME.
+- Blur My Shell for optional real background blur.
 - PipeWire for Wayland screen capture.
 - `parec` and `pactl` for microphone capture and source selection.
-- A Mistral API key for the planner and speech transcription.
+- Provider credentials in the environment or GNOME Keyring when required.
 
 The AppImage bundles the Freefall brain, its Python runtime, and the native
-Linux client. The GTK bubble uses the host GNOME Python/GI stack.
+Linux client. The frontend uses the host GNOME Python/GI stack.
 
 ## Build
 
@@ -54,57 +89,46 @@ clients/linux/packaging/build-appimage.sh --waymoon
 # Equivalent: make appimage-linux
 ```
 
-The result is:
-
-```text
-.scratch/appimage/Waymoon-x86_64.AppImage
-```
-
-Run the bubble directly:
+The result is `.scratch/appimage/Waymoon-x86_64.AppImage`.
 
 ```bash
 .scratch/appimage/Waymoon-x86_64.AppImage bubble
-```
-
-For an offline test with a simulated screen:
-
-```bash
-FREEFALL_PROVIDER=fake:demo .scratch/appimage/Waymoon-x86_64.AppImage bubble --fake
+# Fully offline simulated screen and model:
+.scratch/appimage/Waymoon-x86_64.AppImage bubble --fake
 ```
 
 ## Install and keyboard shortcut
 
 ```bash
 bash waymoon/packaging/install-waymoon.sh .scratch/appimage/Waymoon-x86_64.AppImage
+# Optional explicit compositor-blur setup:
+bash waymoon/packaging/install-waymoon.sh --blur .scratch/appimage/Waymoon-x86_64.AppImage
 ```
 
 The installer copies the AppImage to `~/.local/bin/waymoon`, installs the
-desktop file and icon, and registers **Ctrl+Alt+Space** as a custom GNOME
-shortcut. It changes user GNOME settings and does not replace unrelated
-shortcuts.
+desktop file and icon, and registers **Ctrl+Alt+Space**. It preserves
+unrelated shortcuts. Install the bottom-bar extension separately with the
+`extension` command above.
 
-## Mistral configuration
+## Configuration and privacy
 
-The bubble reads `MISTRAL_API_KEY` at runtime; it never writes the key to a
-config file. The planner uses:
+Settings are stored in `~/.config/waymoon/settings.json` and
+`~/.config/waymoon/backend.toml`. Model catalogs are cached under
+`~/.cache/waymoon`; custom endpoints have isolated cache entries.
 
-```text
-openai-compatible:mistral-5-nano
-https://api.mistral.ai/openai/v1
-```
+API keys are read from their environment variable first and then from GNOME
+Keyring. Keys can be saved from Settings with `secret-tool`; secrets are never
+written to JSON, TOML, model caches, command arguments, or logs. Keyring
+accounts are scoped to the base URL so changing endpoints does not silently
+reuse a saved key elsewhere.
 
-Speech transcription uses `voxtral-mini-latest` at:
+Screen/text and audio consent are separate. Changing the planner model,
+endpoint, or speech recipient resets the corresponding consent. Microphone
+capture prefers a real input over a `.monitor` source; set
+`WAYMOON_AUDIO_SOURCE` to choose a specific PulseAudio/PipeWire source.
+`FREEFALL_AUDIO_SOURCE` remains a legacy fallback.
 
-```text
-https://api.mistral.ai/v1/audio/transcriptions
-```
-
-The existing backend configuration remains in
-`~/.config/freefall/config.toml` for compatibility with the Freefall engine.
-
-Microphone capture prefers a real input source over a `.monitor` source. Set
-`WAYMOON_AUDIO_SOURCE` to select a specific PulseAudio/PipeWire source;
-`FREEFALL_AUDIO_SOURCE` remains supported as a legacy fallback.
+See `waymoon/README.md` for frontend details.
 
 ## Development and tests
 
@@ -113,13 +137,15 @@ python3 waymoon/bubble.py --app-run "$HOME/.local/bin/waymoon"
 PYTHONPATH=waymoon python3 -m unittest discover -s waymoon/tests -v
 # Equivalent: make test-waymoon
 uvx --from ruff ruff check waymoon
+uvx --from ruff ruff format --check waymoon
 ```
 
 ## Attribution and license
 
 Waymoon is a rebranded fork of **Freefall v0.3.0**. The backend and native
 Linux client are derived from Freefall, copyright Freefall contributors.
-Waymoon frontend changes are copyright Waymoon contributors.
+Waymoon frontend and GNOME integration changes are copyright Waymoon
+contributors.
 
 Both portions are provided under the MIT license. See `LICENSE`, `NOTICE.md`,
 and the preserved upstream documentation in `docs/upstream-freefall.md`.

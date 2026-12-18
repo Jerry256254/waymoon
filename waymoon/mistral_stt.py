@@ -1,19 +1,23 @@
-"""Small Mistral Voxtral speech-to-text client used by Waymoon.
+"""Speech-to-text clients used by Waymoon.
 
-Only the Python standard library is needed here.  The API key is read at call
-time and is never written to a config file or included in logs.
+Only the Python standard library is needed. API keys come from the environment
+or GNOME Keyring and are never written to configuration files or logs.
 """
 
 from __future__ import annotations
 
 import io
 import json
-import os
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 import wave
+from dataclasses import dataclass
 from pathlib import Path
+
+import keyring
+from urls import validate_http_url
 
 
 DEFAULT_MODEL = "voxtral-mini-latest"
@@ -21,7 +25,72 @@ DEFAULT_BASE_URL = "https://api.mistral.ai/v1"
 
 
 class MistralSTTError(RuntimeError):
-    """Transcription could not be completed without exposing audio or keys."""
+    """Transcription failed without exposing audio or keys."""
+
+
+STTError = MistralSTTError
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
+def _open(request: urllib.request.Request, timeout: float):
+    return _OPENER.open(request, timeout=timeout)
+
+
+@dataclass(frozen=True)
+class STTProvider:
+    id: str
+    name: str
+    base_url: str
+    model: str
+    key_env: str
+    path: str
+    response: str = "openai"
+    requires_key: bool = True
+
+    def endpoint(self, base_url: str) -> str:
+        return f"{base_url.rstrip('/')}{self.path}"
+
+
+STT_PROVIDERS = (
+    STTProvider(
+        "mistral", "Mistral Voxtral", DEFAULT_BASE_URL, DEFAULT_MODEL, "MISTRAL_API_KEY", "/audio/transcriptions"
+    ),
+    STTProvider(
+        "openai",
+        "OpenAI",
+        "https://api.openai.com/v1",
+        "gpt-4o-mini-transcribe",
+        "OPENAI_API_KEY",
+        "/audio/transcriptions",
+    ),
+    STTProvider(
+        "deepgram", "Deepgram", "https://api.deepgram.com/v1", "nova-2", "DEEPGRAM_API_KEY", "/listen", "deepgram"
+    ),
+    STTProvider(
+        "custom",
+        "Custom transcription URL",
+        "http://localhost:8000/v1",
+        "",
+        "OPENAI_COMPATIBLE_API_KEY",
+        "/audio/transcriptions",
+        requires_key=False,
+    ),
+    STTProvider("off", "Off", "", "", "", "", "off", False),
+)
+
+
+def stt_provider(provider_id: str) -> STTProvider:
+    for item in STT_PROVIDERS:
+        if item.id == provider_id:
+            return item
+    raise ValueError(f"Unknown speech provider: {provider_id}")
 
 
 def pcm_to_wav(pcm: bytes, rate: int) -> bytes:
@@ -63,7 +132,107 @@ def _multipart(fields: dict[str, str], filename: str, content: bytes) -> tuple[b
     return b"".join(chunks), boundary
 
 
-class MistralSTT:
+def _transcript(payload: object, response: str, provider: str) -> str:
+    if response == "deepgram":
+        try:
+            text = payload["results"]["channels"][0]["alternatives"][0]["transcript"]  # type: ignore[index]
+        except (KeyError, IndexError, TypeError):
+            text = ""
+    elif isinstance(payload, dict):
+        text = payload.get("text") or payload.get("transcription") or ""
+    else:
+        text = ""
+    if not isinstance(text, str) or not text.strip():
+        raise MistralSTTError(f"{provider} returned an empty or unreadable transcript.")
+    return text.strip()
+
+
+class SpeechToText:
+    def __init__(
+        self,
+        provider: str = "mistral",
+        api_key: str | None = None,
+        *,
+        model: str | None = None,
+        base_url: str | None = None,
+        key_env: str | None = None,
+        language: str = "",
+        timeout: float = 60.0,
+    ) -> None:
+        self.definition = stt_provider(provider)
+        self.provider = provider
+        self.model = self.definition.model if model is None else model.strip()
+        self.base_url = (self.definition.base_url if base_url is None else base_url).rstrip("/")
+        self.key_env = self.definition.key_env if key_env is None else key_env.strip()
+        self.language = language.strip()
+        self.timeout = timeout
+        if api_key is None:
+            self.api_key, self.key_source = keyring.resolve("stt", provider, self.key_env, scope=self.base_url)
+            self.api_key = self.api_key or ""
+        else:
+            self.api_key = api_key
+            self.key_source = "explicit" if api_key else None
+
+    @property
+    def key_missing(self) -> bool:
+        return self.definition.requires_key and not bool(self.api_key)
+
+    def transcribe_pcm(self, pcm: bytes, rate: int = 16000) -> str:
+        return self.transcribe_wav(pcm_to_wav(pcm, rate))
+
+    def transcribe_wav(self, wav: bytes | Path) -> str:
+        if self.provider == "off":
+            raise MistralSTTError("Speech transcription is disabled in Settings.")
+        content = wav.read_bytes() if isinstance(wav, Path) else wav
+        if not content:
+            raise MistralSTTError("The recording is empty.")
+        if not self.base_url:
+            raise MistralSTTError("A transcription base URL is required.")
+        try:
+            validate_http_url(self.base_url, "Speech base URL")
+        except ValueError as exc:
+            raise MistralSTTError(str(exc)) from None
+        if self.key_missing:
+            raise MistralSTTError(f"{self.key_env} or a GNOME Keyring key is required for {self.definition.name}.")
+
+        headers = {"Accept": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        url = self.definition.endpoint(self.base_url)
+        if self.definition.response == "deepgram":
+            query = {"model": self.model}
+            if self.language:
+                query["language"] = self.language
+            url += "?" + urllib.parse.urlencode(query)
+            data: bytes = content
+            headers["Content-Type"] = "audio/wav"
+        else:
+            fields = {"model": self.model} if self.model else {}
+            if self.language:
+                fields["language"] = self.language
+            data, boundary = _multipart(fields, "waymoon.wav", content)
+            headers["Content-Type"] = f"multipart/form-data; boundary={boundary}"
+        request = urllib.request.Request(url, data=data, method="POST", headers=headers)
+        try:
+            with _open(request, self.timeout) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            # Do not echo or retain the response body: it can contain request data.
+            code = exc.code
+            exc.close()
+            if 300 <= code < 400:
+                raise MistralSTTError(
+                    f"{self.definition.name} endpoint redirected (HTTP {code}); use the final URL in Settings."
+                ) from None
+            raise MistralSTTError(f"{self.definition.name} transcription failed (HTTP {code}).") from None
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+            raise MistralSTTError(f"{self.definition.name} transcription could not be completed.") from exc
+        return _transcript(payload, self.definition.response, self.definition.name)
+
+
+class MistralSTT(SpeechToText):
+    """Backward-compatible name for the original Mistral-only frontend."""
+
     def __init__(
         self,
         api_key: str | None = None,
@@ -73,50 +242,12 @@ class MistralSTT:
         language: str = "",
         timeout: float = 60.0,
     ) -> None:
-        self.api_key = api_key if api_key is not None else os.environ.get("MISTRAL_API_KEY", "")
-        self.model = model
-        self.base_url = base_url.rstrip("/")
-        self.language = language.strip()
-        self.timeout = timeout
-
-    @property
-    def key_missing(self) -> bool:
-        return not bool(self.api_key)
-
-    def transcribe_pcm(self, pcm: bytes, rate: int = 16000) -> str:
-        return self.transcribe_wav(pcm_to_wav(pcm, rate))
-
-    def transcribe_wav(self, wav: bytes | Path) -> str:
-        if self.key_missing:
-            raise MistralSTTError("MISTRAL_API_KEY is required for speech transcription.")
-        content = wav.read_bytes() if isinstance(wav, Path) else wav
-        if not content:
-            raise MistralSTTError("The recording is empty.")
-        fields = {"model": self.model}
-        if self.language:
-            fields["language"] = self.language
-        body, boundary = _multipart(fields, "waymoon.wav", content)
-        request = urllib.request.Request(
-            f"{self.base_url}/audio/transcriptions",
-            data=body,
-            method="POST",
-            headers={
-                "Authorization": f"Bearer {self.api_key}",
-                "Content-Type": f"multipart/form-data; boundary={boundary}",
-                "Accept": "application/json",
-            },
+        super().__init__(
+            "mistral",
+            api_key,
+            model=model,
+            base_url=base_url,
+            key_env="MISTRAL_API_KEY",
+            language=language,
+            timeout=timeout,
         )
-        try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
-                payload = json.loads(response.read().decode("utf-8"))
-        except urllib.error.HTTPError as exc:
-            # Do not echo the response body: it can contain request data.
-            raise MistralSTTError(f"Mistral transcription failed (HTTP {exc.code}).") from None
-        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-            raise MistralSTTError("Mistral transcription could not be completed.") from exc
-        if not isinstance(payload, dict):
-            raise MistralSTTError("Mistral returned an unreadable response.")
-        text = payload.get("text") or payload.get("transcription") or ""
-        if not isinstance(text, str) or not text.strip():
-            raise MistralSTTError("Mistral returned an empty transcript.")
-        return text.strip()

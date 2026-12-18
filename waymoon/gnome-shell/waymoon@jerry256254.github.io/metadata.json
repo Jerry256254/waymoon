@@ -1,0 +1,8 @@
+{
+  "uuid": "waymoon@jerry256254.github.io",
+  "name": "Waymoon Bar",
+  "description": "Positions the Waymoon command bar at the bottom of the monitor.",
+  "shell-version": ["48", "49", "50"],
+  "version": 1,
+  "url": "https://github.com/Jerry256254/waymoon"
+}

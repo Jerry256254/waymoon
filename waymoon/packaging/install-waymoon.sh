@@ -3,10 +3,16 @@
 # Run manually after reviewing the paths; this script changes GNOME settings.
 set -euo pipefail
 
+BLUR=0
+if [ "${1:-}" = "--blur" ]; then
+  BLUR=1
+  shift
+fi
 if [ "$#" -ne 1 ]; then
-  echo "usage: $0 /path/to/Waymoon-x86_64.AppImage" >&2
+  echo "usage: $0 [--blur] /path/to/Waymoon-x86_64.AppImage" >&2
   exit 2
 fi
+SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 SOURCE=$(realpath "$1")
 TARGET="$HOME/.local/bin/waymoon"
 APPS="$HOME/.local/share/applications"
@@ -14,7 +20,7 @@ DESKTOP="$APPS/waymoon.desktop"
 LEGACY_DESKTOP="$APPS/freefall-gnome.desktop"
 ICONS="$HOME/.local/share/icons/hicolor/scalable/apps"
 ICON="$ICONS/waymoon.svg"
-ICON_SOURCE="$(cd "$(dirname "$0")" && pwd)/waymoon.svg"
+ICON_SOURCE="$SCRIPT_DIR/waymoon.svg"
 
 if [ ! -f "$SOURCE" ]; then
   echo "AppImage not found: $SOURCE" >&2
@@ -122,4 +128,10 @@ binding_set(path, "binding", '"<Ctrl><Alt>space"')
 print(f"Registered Ctrl+Alt+Space at {path}")
 PY
 
+if [ "$BLUR" = 1 ]; then
+  PYTHONPATH="$SCRIPT_DIR/.." python3 -m blur --apply
+fi
+if ! /usr/bin/python3 -c 'import gi; gi.require_version("Gtk4LayerShell", "1.0")' >/dev/null 2>&1; then
+  echo "Warning: install gtk4-layer-shell for reliable bottom anchoring on Wayland." >&2
+fi
 printf 'Installed %s\nDesktop file: %s\nIcon: %s\n' "$TARGET" "$DESKTOP" "$ICON"

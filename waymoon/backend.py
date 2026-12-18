@@ -23,6 +23,8 @@ class BubbleRequest:
     private: str | None = None
     screen_consent: bool = False
     fake: bool = False
+    brain_url: str | None = None
+    max_width: int | None = None
 
     def command(self, app_run: str) -> list[str]:
         text = self.text.strip()
@@ -38,11 +40,18 @@ class BubbleRequest:
         if self.mode == "background" and not private:
             raise RequestError("Background mode requires an application name.")
         if not self.screen_consent:
-            raise RequestError("Grant screen and text sharing consent for the Mistral API first.")
+            raise RequestError("Grant screen and text sharing consent in Settings first.")
+        if self.max_width is not None and not 320 <= self.max_width <= 7680:
+            raise RequestError("Screenshot width must be between 320 and 7680 pixels.")
 
-        command = [app_run, "--text", text, "--mode", self.mode]
+        command = [app_run]
+        if self.brain_url:
+            command.extend(["--brain", self.brain_url])
+        command.extend(["--text", text, "--mode", self.mode])
         if private:
             command.extend(["--private", private])
+        if self.max_width is not None:
+            command.extend(["--max-width", str(self.max_width)])
         if self.fake:
             command.append("--fake")
         # The Waymoon bubble displays the disclosure and obtains consent in its own
