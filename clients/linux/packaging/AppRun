@@ -5,6 +5,7 @@
 #                                      none is running, then the client
 #   Freefall.AppImage brain [flags]    run only the brain (loopback)
 #   Freefall.AppImage client [flags]   run only the client
+#   Freefall.AppImage bubble [flags]   open the GNOME speech/text bubble
 #
 # Client flags: freefall-linux --help. Dry-run is the default mode; full
 # screen is the default capture, --private NAME binds one app instead.
@@ -53,6 +54,16 @@ need_pipewire() {
 }
 
 case "${1:-}" in
+  bubble)
+    shift
+    GUI_PY=${FREEFALL_GNOME_PYTHON:-/usr/bin/python3}
+    if [ ! -x "$GUI_PY" ]; then GUI_PY=$(command -v python3 || true); fi
+    if [ -z "$GUI_PY" ] || [ ! -f "$HERE/usr/share/freefall-gnome/bubble.py" ]; then
+      echo "error: GNOME bubble files are missing from this AppImage; rebuild with --gnome." >&2
+      exit 1
+    fi
+    exec "$GUI_PY" "$HERE/usr/share/freefall-gnome/bubble.py" --app-run "$HERE/AppRun" "$@"
+    ;;
   brain) shift; brain "$@" ;;
   client) shift; need_pipewire; exec "$CLIENT" "$@" ;;
 esac

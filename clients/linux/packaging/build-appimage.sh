@@ -2,7 +2,7 @@
 # Build Freefall-x86_64.AppImage: the Linux client plus the brain on a
 # standalone CPython, in one file. Builds only; never uploads or publishes.
 #
-#   clients/linux/packaging/build-appimage.sh [--no-pipewire]
+#   clients/linux/packaging/build-appimage.sh [--no-pipewire] [--gnome]
 #
 # Linux x86_64 only. Needs: cargo (pinned toolchain), libpipewire-0.3-dev and
 # clang (unless --no-pipewire), curl, sha256sum, tar, file. Every download is
@@ -15,9 +15,19 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 OUT="$ROOT/.scratch/appimage"
 CACHE="$OUT/cache"
-APPDIR="$OUT/Freefall.AppDir"
+mkdir -p "$OUT"
+APPDIR=$(mktemp -d "$OUT/Freefall.AppDir.XXXXXX")
 FEATURES="--features pipewire"
-[ "${1:-}" = "--no-pipewire" ] && FEATURES=""
+GNOME=0
+for arg in "$@"; do
+  case "$arg" in
+    --no-pipewire) FEATURES="" ;;
+    --gnome) GNOME=1 ;;
+    *) echo "unknown option: $arg" >&2; exit 2 ;;
+  esac
+done
+IMAGE_NAME="Freefall-x86_64.AppImage"
+[ "$GNOME" = 1 ] && IMAGE_NAME="Freefall-GNOME-x86_64.AppImage"
 
 if [ "$(uname -s)-$(uname -m)" != "Linux-x86_64" ]; then
   echo "build-appimage.sh runs on Linux x86_64 only" >&2
@@ -57,12 +67,18 @@ export CARGO_TARGET_DIR="$OUT/target"
 cargo build --locked --release --manifest-path "$ROOT/clients/Cargo.toml" -p freefall-linux $FEATURES
 
 echo "2/6 AppDir"
-rm -rf "$APPDIR"
 mkdir -p "$APPDIR/usr/bin"
 install -m 0755 "$CARGO_TARGET_DIR/release/freefall-linux" "$APPDIR/usr/bin/freefall-linux"
 install -m 0755 "$ROOT/clients/linux/packaging/AppRun" "$APPDIR/AppRun"
 install -m 0644 "$ROOT/clients/linux/packaging/freefall.desktop" "$APPDIR/freefall.desktop"
 install -m 0644 "$ROOT/clients/linux/packaging/freefall.svg" "$APPDIR/freefall.svg"
+if [ "$GNOME" = 1 ]; then
+  GNOME_DIR="$APPDIR/usr/share/freefall-gnome"
+  mkdir -p "$GNOME_DIR"
+  install -m 0644 "$ROOT/gnome/bubble.py" "$ROOT/gnome/backend.py" \
+    "$ROOT/gnome/audio.py" "$ROOT/gnome/mistral_stt.py" "$GNOME_DIR/"
+  install -m 0644 "$ROOT/gnome/packaging/freefall-gnome.desktop" "$APPDIR/freefall.desktop"
+fi
 if [ -n "$FEATURES" ]; then
   # AppRun checks for the host's libpipewire before it starts the client
   # and prints the install command when it is missing.
@@ -76,8 +92,10 @@ tar -xzf "$(fetch "$PYTHON")" -C "$APPDIR"   # extracts python/
 echo "4/6 brain and its pinned dependencies (wheels only)"
 "$APPDIR/python/bin/python3" -I -m pip install --disable-pip-version-check --no-cache-dir --no-compile \
   --only-binary ':all:' --no-binary freefall "$ROOT"
-# No microphone package, no tests, no caches in the image.
-find "$APPDIR/python" -name '__pycache__' -type d -prune -exec rm -rf {} +
+# No microphone package, no tests, no caches in the image. The AppDir is a
+# fresh temporary directory, so only generated cache files are removed.
+find "$APPDIR/python" -type f -name '*.pyc' -delete
+find "$APPDIR/python" -depth -type d -name '__pycache__' -empty -delete
 # pip records where a local project came from (direct_url.json holds the
 # checkout's file:// URL). Drop it, and its line in RECORD.
 for f in "$APPDIR"/python/lib/python3*/site-packages/*.dist-info/direct_url.json; do
@@ -90,6 +108,7 @@ done
 echo "5/6 no build machine paths in what we ship"
 SITE=$(echo "$APPDIR"/python/lib/python3*/site-packages)
 OURS=("$APPDIR/usr" "$APPDIR/AppRun" "$APPDIR/freefall.desktop" "$SITE/freefall" "$SITE"/freefall-*.dist-info)
+if [ "$GNOME" = 1 ]; then OURS+=("$APPDIR/usr/share/freefall-gnome"); fi
 LEAKS=$(grep -rlF --binary-files=text -e "$HOME" -e "$ROOT" "${OURS[@]}" || true)
 if [ -n "$LEAKS" ]; then
   echo "build machine paths found in:" >&2
@@ -104,6 +123,6 @@ RUNTIME_PATH=$(fetch "$RUNTIME")
 chmod +x "$TOOL_PATH"
 # --appimage-extract-and-run: no FUSE needed on build machines.
 ARCH=x86_64 "$TOOL_PATH" --appimage-extract-and-run --runtime-file "$RUNTIME_PATH" --no-appstream \
-  "$APPDIR" "$OUT/Freefall-x86_64.AppImage"
-sha256sum "$OUT/Freefall-x86_64.AppImage"
-echo "built $OUT/Freefall-x86_64.AppImage (not published)"
+  "$APPDIR" "$OUT/$IMAGE_NAME"
+sha256sum "$OUT/$IMAGE_NAME"
+echo "built $OUT/$IMAGE_NAME (not published)"

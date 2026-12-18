@@ -95,6 +95,8 @@ The app writes `readiness.json` when it opens and on every request (permissions,
 
 **Linux x86_64 preview.** The one-line installer puts the AppImage in `~/.local/bin/freefall`. Running it without arguments checks the connection and exits. For a downloaded AppImage, run `chmod +x Freefall-linux-x86_64.AppImage` and replace `freefall` below with `./Freefall-linux-x86_64.AppImage`.
 
+**GNOME bubble variant.** This fork adds an experimental GTK4/libadwaita bubble with text and microphone input, Mistral Voxtral transcription, and a GNOME `Ctrl+Alt+Space` shortcut. See [gnome/README.md](gnome/README.md) for the AppImage build and installation.
+
 To try the offline demo with a simulated screen, use two terminals. Start with no other Freefall brain running.
 
 1. Run `freefall brain --provider fake:demo --decider local` in the first terminal. Wait for `brain listening` and check that it says `provider=fake:demo`.
